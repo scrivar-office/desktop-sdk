@@ -413,16 +413,26 @@ int CApplicationCEF::Init_CEF(CAscApplicationManager* pManager, int argc, char* 
 	// the TOP-LEVEL (outermost) .app bundle — the launcher when nested — and
 	// CHECK-crash in CefInitialize when the framework isn't there. Set both
 	// explicitly to THIS app's own bundle so the suite runs wherever it sits.
-	std::wstring sFrameworkDir = NSFile::GetProcessDirectory() + L"/../Frameworks/Chromium Embedded Framework.framework";
+	// CEF requires CANONICAL absolute paths here (".." components break
+	// Chromium's FilePath resource resolution) — derive the bundle root by
+	// trimming "/Contents/MacOS" off the process directory, never by "..".
+	std::wstring sBundleRoot = NSFile::GetProcessDirectory(); // <app>.app/Contents/MacOS
+	for (int nTrim = 0; nTrim < 2; ++nTrim)
+	{
+		std::wstring::size_type posSlash = sBundleRoot.rfind(L'/');
+		if (posSlash != std::wstring::npos)
+			sBundleRoot = sBundleRoot.substr(0, posSlash);
+	}
+
+	std::wstring sFrameworkDir = sBundleRoot + L"/Contents/Frameworks/Chromium Embedded Framework.framework";
 	cef_string_t _framework_dir;
 	memset(&_framework_dir, 0, sizeof(_framework_dir));
 	cef_string_from_wide(sFrameworkDir.c_str(), sFrameworkDir.length(), &_framework_dir);
 	settings.framework_dir_path = _framework_dir;
 
-	std::wstring sMainBundle = NSFile::GetProcessDirectory() + L"/../..";
 	cef_string_t _main_bundle;
 	memset(&_main_bundle, 0, sizeof(_main_bundle));
-	cef_string_from_wide(sMainBundle.c_str(), sMainBundle.length(), &_main_bundle);
+	cef_string_from_wide(sBundleRoot.c_str(), sBundleRoot.length(), &_main_bundle);
 	settings.main_bundle_path = _main_bundle;
 #endif
 
