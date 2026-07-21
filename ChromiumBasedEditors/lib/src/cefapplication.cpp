@@ -406,6 +406,26 @@ int CApplicationCEF::Init_CEF(CAscApplicationManager* pManager, int argc, char* 
 	cef_string_from_wide(sHelperPath.c_str(), sHelperPath.length(), &_subprocess);
 	settings.browser_subprocess_path = _subprocess;
 
+#ifdef _MAC
+	// SCRIVAR-REBRAND (P4): the suite ships NESTED inside the Scrivar Office
+	// launcher bundle (<launcher>.app/Contents/Resources/suite/<suite>.app).
+	// CEF's mac defaults resolve the framework directory and main bundle via
+	// the TOP-LEVEL (outermost) .app bundle — the launcher when nested — and
+	// CHECK-crash in CefInitialize when the framework isn't there. Set both
+	// explicitly to THIS app's own bundle so the suite runs wherever it sits.
+	std::wstring sFrameworkDir = NSFile::GetProcessDirectory() + L"/../Frameworks/Chromium Embedded Framework.framework";
+	cef_string_t _framework_dir;
+	memset(&_framework_dir, 0, sizeof(_framework_dir));
+	cef_string_from_wide(sFrameworkDir.c_str(), sFrameworkDir.length(), &_framework_dir);
+	settings.framework_dir_path = _framework_dir;
+
+	std::wstring sMainBundle = NSFile::GetProcessDirectory() + L"/../..";
+	cef_string_t _main_bundle;
+	memset(&_main_bundle, 0, sizeof(_main_bundle));
+	cef_string_from_wide(sMainBundle.c_str(), sMainBundle.length(), &_main_bundle);
+	settings.main_bundle_path = _main_bundle;
+#endif
+
 #if !defined(CEF_USE_SANDBOX)
 	settings.no_sandbox = true;
 #endif
