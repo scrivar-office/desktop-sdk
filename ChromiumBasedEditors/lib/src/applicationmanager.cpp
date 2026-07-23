@@ -112,7 +112,11 @@ CAscApplicationSettings::CAscApplicationSettings()
 
 	user_providers_path = L"";
 
-	converter_application_name    = "ONLYOFFICE";
+	// SCRIVAR-REBRAND: product name written into saved-document metadata
+	// (docx/xlsx/pptx <Application> in docProps/app.xml, and the PDF
+	// Producer/Creator string). Exported as the APPLICATION_NAME env var to
+	// the x2t converter (cefapplication.cpp / x2t.h); x2t appends "/<version>".
+	converter_application_name    = "Scrivar Office";
 	converter_application_company = "Ascensio System SIA Copyright (c) 2022";
 
 	macroses_support = true;
