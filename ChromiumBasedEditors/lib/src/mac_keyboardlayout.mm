@@ -39,6 +39,41 @@
 #include "mac_keyboardlayout.h"
 #include <unicode/locid.h>
 #include <string>
+#include <atomic>
+
+// SCRIVAR-IME (modified by Scrivar Inc., 2026-12-13): CAscKeyboardChecker polls
+// GetKeyboardLayout() every 100 ms on the main thread. Each call to
+// TISCopyCurrentKeyboardInputSource() while an input method is composing
+// resets that input method's internal state on current macOS, so the Korean
+// (2-Set) IME lost its in-progress syllable between keystrokes: typing
+// g k s r m f (한글) produced "ㅏ글" or "하ㄴ글", and characters went missing.
+// Query TIS only when macOS reports that the selected input source changed
+// (plus once at startup) and answer every other poll from a cache. The user
+// is switching input sources at that moment, so no composition is in
+// progress. Keep this across upstream rebases until upstream fixes the poll.
+static std::atomic<bool> g_scrivarInputSourceDirty(true);
+static std::atomic<bool> g_scrivarObserverInstalled(false);
+static uint16_t g_scrivarCachedLangId = 0;
+
+static void ScrivarInputSourceChanged(CFNotificationCenterRef, void*, CFNotificationName, const void*, CFDictionaryRef)
+{
+    g_scrivarInputSourceDirty.store(true);
+}
+
+static void ScrivarInstallInputSourceObserver()
+{
+    bool expected = false;
+    if (!g_scrivarObserverInstalled.compare_exchange_strong(expected, true))
+        return;
+    CFNotificationCenterAddObserver(CFNotificationCenterGetDistributedCenter(),
+                                    nullptr,
+                                    ScrivarInputSourceChanged,
+                                    kTISNotifySelectedKeyboardInputSourceChanged,
+                                    nullptr,
+                                    CFNotificationSuspensionBehaviorDeliverImmediately);
+}
+
+static uint16_t QueryKeyboardLayout(void);
 
 #define LANGIDFROMLCID(lcid) ((uint16_t)(lcid))
 
@@ -60,6 +95,14 @@ static uint16_t localeNameToLangId(const std::string &localeName)
 }
 
 uint16_t GetKeyboardLayout(void)
+{
+    ScrivarInstallInputSourceObserver();
+    if (g_scrivarInputSourceDirty.exchange(false))
+        g_scrivarCachedLangId = QueryKeyboardLayout();
+    return g_scrivarCachedLangId;
+}
+
+static uint16_t QueryKeyboardLayout(void)
 {
     TISInputSourceRef src = TISCopyCurrentKeyboardInputSource();
     if (!src) return 0;
