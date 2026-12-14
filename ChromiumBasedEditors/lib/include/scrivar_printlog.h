@@ -39,7 +39,7 @@
 // printing blank pages). OFF unless the environment variable SCRIVAR_PRINT_LOG
 // is set (any value). When on, one line per event is appended to
 //   Windows: %TEMP%\scrivar-print.log
-//   other:   $TMPDIR/scrivar-print.log (or /tmp)
+//   other:   $TMPDIR/scrivar-print-<uid>.log (or /tmp), mode 0600, no symlinks
 // Nothing about the document's content is written, only sizes, counts and
 // flags, so a customer can send the file to support.
 
@@ -50,6 +50,10 @@
 #include <cstdlib>
 #include <cstdarg>
 #include <string>
+#ifndef _WIN32
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 
 namespace NSScrivarPrintLog
 {
@@ -61,6 +65,10 @@ namespace NSScrivarPrintLog
 		return (1 == s_nEnabled);
 	}
 
+	// Windows: %TEMP% is per-user (under the profile), so a fixed name is safe.
+	// POSIX: the temp dir may be the shared /tmp, so the name carries the uid
+	// and the file is opened with O_NOFOLLOW, mode 0600 (no symlink planting,
+	// not readable by other users).
 	inline std::string LogPath()
 	{
 		const char* pDir = std::getenv("TEMP");
@@ -71,7 +79,22 @@ namespace NSScrivarPrintLog
 		return sDir + "\\scrivar-print.log";
 #else
 		std::string sDir = pDir ? pDir : "/tmp";
-		return sDir + "/scrivar-print.log";
+		return sDir + "/scrivar-print-" + std::to_string((unsigned long)getuid()) + ".log";
+#endif
+	}
+
+	inline FILE* OpenLog()
+	{
+#ifdef _WIN32
+		return std::fopen(LogPath().c_str(), "a");
+#else
+		int fd = open(LogPath().c_str(), O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0600);
+		if (fd < 0)
+			return NULL;
+		FILE* pFile = fdopen(fd, "a");
+		if (!pFile)
+			close(fd);
+		return pFile;
 #endif
 	}
 
@@ -79,7 +102,7 @@ namespace NSScrivarPrintLog
 	{
 		if (!IsEnabled())
 			return;
-		FILE* pFile = std::fopen(LogPath().c_str(), "a");
+		FILE* pFile = OpenLog();
 		if (!pFile)
 			return;
 		va_list args;

@@ -79,9 +79,13 @@ void CPrintData::Print_Start(NSFonts::IApplicationFonts* pFonts)
 	m_nCurrentPage = -1;
 
 	// SCRIVAR-PRINT: is the native font list usable at all?
-	NSScrivarPrintLog::Write("print: start editorType=%d appFonts=%d fontList=%d",
-							 (int)m_eEditorType, (NULL != m_pApplicationFonts) ? 1 : 0,
-							 (NULL != m_pApplicationFonts && NULL != m_pApplicationFonts->GetList()) ? (int)m_pApplicationFonts->GetList()->GetFonts()->size() : -1);
+	if (NSScrivarPrintLog::IsEnabled())
+	{
+		NSFonts::IFontList* pList = (NULL != m_pApplicationFonts) ? m_pApplicationFonts->GetList() : NULL;
+		int nFonts = (NULL != pList && NULL != pList->GetFonts()) ? (int)pList->GetFonts()->size() : -1;
+		NSScrivarPrintLog::Write("print: start editorType=%d appFonts=%d fontList=%d",
+								 (int)m_eEditorType, (NULL != m_pApplicationFonts) ? 1 : 0, nFonts);
+	}
 
 	if (m_pAdditional)
 		m_pAdditional->Print_Start();
@@ -803,6 +807,7 @@ void CPrintData::Print(NSEditorApi::CAscPrinterContextBase* pContext, const CAsc
 	CPrintContextPageData oPagePrintData = CheckPrintRotate(pContext, settingsConst, nPageIndex);
 	// SCRIVAR-PRINT (Modified by Scrivar Inc., 2026-12; ticket 3509a5c2): log
 	// why a page could come out blank. Opt-in via SCRIVAR_PRINT_LOG.
+	if (NSScrivarPrintLog::IsEnabled())
 	NSScrivarPrintLog::Write("print: page=%d of %d valid=%d native=%d b64len=%d pageMM=%.1fx%.1f",
 							 nPageIndex, (int)m_arPages.size(), oPagePrintData.Valid ? 1 : 0,
 							 (NULL != m_pNativePrinter) ? 1 : 0,
@@ -931,6 +936,7 @@ void CPrintData::Print(NSEditorApi::CAscPrinterContextBase* pContext, const CAsc
 		m_pAdditional->Check_Print(pDrawingRenderer, m_pFontManager, nRasterW, nRasterH, oPagePrintData.PageWidth, oPagePrintData.PageHeight);
 
 	// SCRIVAR-PRINT: which path drew the page, and whether text lost its font
+	if (NSScrivarPrintLog::IsEnabled())
 	NSScrivarPrintLog::Write("print: page=%d drawn path=%s cmdlen=%d raster=%dx%d at=(%.0f,%.0f %.0fx%.0f) fontFailed=%d",
 							 nPageIndex, (NULL != pNativeRenderer) ? "vector" : "raster", nPageCommandsLen,
 							 nRasterW, nRasterH, oPagePrintData.LeftPix, oPagePrintData.TopPix,
