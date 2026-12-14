@@ -632,13 +632,16 @@ void NSQRenderer::CQRenderer::SetFont()
 	// blank pages. Check the result and fall back: by name (lets the font
 	// list substitute), then the editors' default face.
 	INT bLoaded = FALSE;
+	INT bPrimary = FALSE; // SCRIVAR-PRINT: result before any fallback (diagnostics)
 	if (m_oFont.Path.empty())
 	{
 		bLoaded = m_pFontManager->LoadFontByName(m_oFont.Name, (float)m_oFont.Size, m_oFont.GetStyle(), dDpiX, dDpiY);
+		bPrimary = bLoaded;
 	}
 	else
 	{
 		bLoaded = m_pFontManager->LoadFontFromFile(m_oFont.Path, m_oFont.FaceIndex, (float)m_oFont.Size, dDpiX, dDpiY);
+		bPrimary = bLoaded;
 		if (!bLoaded && !m_oFont.Name.empty())
 			bLoaded = m_pFontManager->LoadFontByName(m_oFont.Name, (float)m_oFont.Size, m_oFont.GetStyle(), dDpiX, dDpiY);
 	}
@@ -652,9 +655,9 @@ void NSQRenderer::CQRenderer::SetFont()
 	if (NSScrivarPrintLog::IsEnabled())
 	{
 		std::string sName = U_TO_UTF8(m_oFont.Name);
-		NSScrivarPrintLog::Write("qrenderer: SetFont name='%s' hasPath=%d size=%.2f dpi=%.0fx%.0f loaded=%d appFonts=%d",
+		NSScrivarPrintLog::Write("qrenderer: SetFont name='%s' hasPath=%d size=%.2f dpi=%.0fx%.0f primary=%d loaded=%d appFonts=%d",
 								 sName.c_str(), m_oFont.Path.empty() ? 0 : 1, m_oFont.Size, dDpiX, dDpiY,
-								 (int)bLoaded, (NULL != m_pAppFonts) ? 1 : 0);
+								 (int)bPrimary, (int)bLoaded, (NULL != m_pAppFonts) ? 1 : 0);
 	}
 
 	// в этом рендерере транчформ всегда в гарфике. в текстовом всегда единичная.
