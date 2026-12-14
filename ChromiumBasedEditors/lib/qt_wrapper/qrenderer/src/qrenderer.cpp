@@ -34,6 +34,7 @@
  */
 
 #include "./../include/qrenderer.h"
+#include "./../../../include/scrivar_printlog.h"
 #include "./../../include/qascprinter.h"
 #include <QFont>
 #include <QPen>
@@ -597,6 +598,8 @@ void NSQRenderer::CQRenderer::InitDefaults()
 	m_oSimpleGraphicsConverter.SetRenderer(this);
 
 	m_oInstalledFont.Size = -1;
+	m_bInstalledFontOk = false;
+	m_nFontLoadFailures = 0;
 }
 
 void NSQRenderer::CQRenderer::SetUseTextAsPath(const bool &bIsUseTextAsPath)
@@ -613,26 +616,61 @@ void NSQRenderer::CQRenderer::SetFont()
 	if (m_oInstalledFont.IsEqual(&m_oFont))
 	{
 		m_pFontManager->SetCharSpacing(dPix);
+		if (!m_bInstalledFontOk)
+			++m_nFontLoadFailures;
 		return;
 	}
 
 	m_pFontManager->SetStringGID(m_oFont.StringGID);
 	m_pFontManager->SetCharSpacing(dPix);
 
+	// SCRIVAR-PRINT (Modified by Scrivar Inc., 2026-12; ticket 3509a5c2):
+	// this renderer draws text as glyph OUTLINES taken from the font manager.
+	// Upstream ignores the load result, so a font that fails to load (a path
+	// the print metafile names that cannot be opened here, or a name the font
+	// list cannot resolve) drops the text SILENTLY - on Windows that prints
+	// blank pages. Check the result and fall back: by name (lets the font
+	// list substitute), then the editors' default face.
+	INT bLoaded = FALSE;
 	if (m_oFont.Path.empty())
 	{
-		m_pFontManager->LoadFontByName(m_oFont.Name, (float)m_oFont.Size, m_oFont.GetStyle(), dDpiX, dDpiY);
+		bLoaded = m_pFontManager->LoadFontByName(m_oFont.Name, (float)m_oFont.Size, m_oFont.GetStyle(), dDpiX, dDpiY);
 	}
 	else
 	{
-		m_pFontManager->LoadFontFromFile(m_oFont.Path, m_oFont.FaceIndex, (float)m_oFont.Size, dDpiX, dDpiY);
+		bLoaded = m_pFontManager->LoadFontFromFile(m_oFont.Path, m_oFont.FaceIndex, (float)m_oFont.Size, dDpiX, dDpiY);
+		if (!bLoaded && !m_oFont.Name.empty())
+			bLoaded = m_pFontManager->LoadFontByName(m_oFont.Name, (float)m_oFont.Size, m_oFont.GetStyle(), dDpiX, dDpiY);
 	}
+	if (!bLoaded)
+		bLoaded = m_pFontManager->LoadFontByName(L"Arial", (float)m_oFont.Size, m_oFont.GetStyle(), dDpiX, dDpiY);
+
+	m_bInstalledFontOk = (bLoaded == TRUE);
+	if (!m_bInstalledFontOk)
+		++m_nFontLoadFailures;
+
+	if (NSScrivarPrintLog::IsEnabled())
+	{
+		std::string sName = U_TO_UTF8(m_oFont.Name);
+		NSScrivarPrintLog::Write("qrenderer: SetFont name='%s' hasPath=%d size=%.2f dpi=%.0fx%.0f loaded=%d appFonts=%d",
+								 sName.c_str(), m_oFont.Path.empty() ? 0 : 1, m_oFont.Size, dDpiX, dDpiY,
+								 (int)bLoaded, (NULL != m_pAppFonts) ? 1 : 0);
+	}
+
 	// в этом рендерере транчформ всегда в гарфике. в текстовом всегда единичная.
 	// но это менеджер мог быть использован вне рендерера. наверное стоит завести отдельный
 	// менеджер для печати через qrenderer
 	m_pFontManager->SetTextMatrix(1, 0, 0, 1, 0, 0);
 
 	m_oInstalledFont = m_oFont;
+}
+
+// SCRIVAR-PRINT (Modified by Scrivar Inc., 2026-12)
+HRESULT NSQRenderer::CQRenderer::IsExistAdditionalParam(const int& type)
+{
+	if (SCRIVAR_ADDITIONAL_PARAM_FONT_FAILED == type)
+		return (m_nFontLoadFailures > 0) ? S_OK : S_FALSE;
+	return S_FALSE;
 }
 
 void NSQRenderer::CQRenderer::InitFonts(NSFonts::IApplicationFonts *pFonts)

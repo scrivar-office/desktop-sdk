@@ -39,6 +39,7 @@
 #include "../../../../core/PdfFile/PdfFile.h"
 #include "../../../../core/DesktopEditor/graphics/ImageFilesCache.h"
 #include "../../../../core/DesktopEditor/graphics/pro/Graphics.h"
+#include "../include/scrivar_printlog.h"
 
 CPrintData::CPrintData()
 {
@@ -76,6 +77,11 @@ void CPrintData::Print_Start(NSFonts::IApplicationFonts* pFonts)
 	m_pCache = NSImages::NSFilesCache::Create(m_pApplicationFonts);
 
 	m_nCurrentPage = -1;
+
+	// SCRIVAR-PRINT: is the native font list usable at all?
+	NSScrivarPrintLog::Write("print: start editorType=%d appFonts=%d fontList=%d",
+							 (int)m_eEditorType, (NULL != m_pApplicationFonts) ? 1 : 0,
+							 (NULL != m_pApplicationFonts && NULL != m_pApplicationFonts->GetList()) ? (int)m_pApplicationFonts->GetList()->GetFonts()->size() : -1);
 
 	if (m_pAdditional)
 		m_pAdditional->Print_Start();
@@ -795,6 +801,14 @@ CPrintData::CPrintContextPageData CPrintData::CheckPrintRotate(NSEditorApi::CAsc
 void CPrintData::Print(NSEditorApi::CAscPrinterContextBase* pContext, const CAscPrintSettings& settingsConst, const int& nPageIndex)
 {
 	CPrintContextPageData oPagePrintData = CheckPrintRotate(pContext, settingsConst, nPageIndex);
+	// SCRIVAR-PRINT (Modified by Scrivar Inc., 2026-12; ticket 3509a5c2): log
+	// why a page could come out blank. Opt-in via SCRIVAR_PRINT_LOG.
+	NSScrivarPrintLog::Write("print: page=%d of %d valid=%d native=%d b64len=%d pageMM=%.1fx%.1f",
+							 nPageIndex, (int)m_arPages.size(), oPagePrintData.Valid ? 1 : 0,
+							 (NULL != m_pNativePrinter) ? 1 : 0,
+							 (nPageIndex >= 0 && nPageIndex < (int)m_arPages.size()) ? (int)m_arPages[nPageIndex].Base64.length() : -1,
+							 (nPageIndex >= 0 && nPageIndex < (int)m_arPages.size()) ? m_arPages[nPageIndex].Width : 0.0,
+							 (nPageIndex >= 0 && nPageIndex < (int)m_arPages.size()) ? m_arPages[nPageIndex].Height : 0.0);
 	if (!oPagePrintData.Valid)
 		return;
 
@@ -845,6 +859,7 @@ void CPrintData::Print(NSEditorApi::CAscPrinterContextBase* pContext, const CAsc
 
 			if (S_OK == pNativeRendererChecker->m_pRenderer->IsExistAdditionalParam(c_nAdditionalParamBreak))
 			{
+				NSScrivarPrintLog::Write("print: page=%d vector renderer unsupported -> raster fallback", nPageIndex);
 				// убрал throw/catch, так как есть проблемы с исключениями между динамическими библиотеками при статической линковке libstd/libgcc
 				RELEASEINTERFACE(pNativeRenderer);
 			}
@@ -914,6 +929,13 @@ void CPrintData::Print(NSEditorApi::CAscPrinterContextBase* pContext, const CAsc
 
 	if (m_pAdditional)
 		m_pAdditional->Check_Print(pDrawingRenderer, m_pFontManager, nRasterW, nRasterH, oPagePrintData.PageWidth, oPagePrintData.PageHeight);
+
+	// SCRIVAR-PRINT: which path drew the page, and whether text lost its font
+	NSScrivarPrintLog::Write("print: page=%d drawn path=%s cmdlen=%d raster=%dx%d at=(%.0f,%.0f %.0fx%.0f) fontFailed=%d",
+							 nPageIndex, (NULL != pNativeRenderer) ? "vector" : "raster", nPageCommandsLen,
+							 nRasterW, nRasterH, oPagePrintData.LeftPix, oPagePrintData.TopPix,
+							 oPagePrintData.WidthPix, oPagePrintData.HeightPix,
+							 (S_OK == pDrawingRenderer->IsExistAdditionalParam(SCRIVAR_ADDITIONAL_PARAM_FONT_FAILED)) ? 1 : 0);
 
 	RELEASEINTERFACE(pDrawingRenderer);
 	RELEASEARRAYOBJECTS(pPageCommands);

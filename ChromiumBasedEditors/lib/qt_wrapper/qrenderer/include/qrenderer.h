@@ -298,6 +298,12 @@ namespace NSQRenderer
 	public:
 		static IMetafileToRenderter* GetChecker();
 
+		// SCRIVAR-PRINT (Modified by Scrivar Inc., 2026-12): reports
+		// SCRIVAR_ADDITIONAL_PARAM_FONT_FAILED when text was dropped because
+		// no font face could be loaded for it (see SetFont).
+		virtual HRESULT IsExistAdditionalParam(const int& type) override;
+		int GetFontLoadFailures() const { return m_nFontLoadFailures; }
+
 	private:
 		void applyTransform();
 
@@ -320,6 +326,8 @@ namespace NSQRenderer
 
 		NSStructures::CFont	m_oFont;
 		NSStructures::CFont	m_oInstalledFont;
+		bool m_bInstalledFontOk;      // SCRIVAR-PRINT: last SetFont produced a face
+		int m_nFontLoadFailures;      // SCRIVAR-PRINT: text runs with no face
 
 		Aggplus::CGraphicsPathSimpleConverter m_oSimpleGraphicsConverter;
 
